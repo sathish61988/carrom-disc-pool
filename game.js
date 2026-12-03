@@ -964,6 +964,7 @@
     tourTimeLeft: 90,
     tourLastWholeSec: 90,
     matchActive: false,
+    isGamePaused: false,
     gameOver: false,
     waitingForOpponent: false,
     isRemoteTurn: false,
@@ -1156,7 +1157,7 @@
   }
 
   function canLocalPlayerAct() {
-    if (!state.matchActive || state.gameOver || state.phase !== 'aim') return false;
+    if (!state.matchActive || state.isGamePaused || state.gameOver || state.phase !== 'aim') return false;
     var active = state.players[state.currentPlayerIndex];
     if (!active || active.isBot) return false;
     if (state.gameMode === 'local') return true;
@@ -3185,6 +3186,7 @@
     if (
       state.gameMode === 'tour' &&
       state.matchActive &&
+      !state.isGamePaused &&
       !state.gameOver &&
       !audio.adPaused &&
       (!dom.startModal || dom.startModal.classList.contains('hidden')) &&
@@ -3708,6 +3710,10 @@
       if (dom.modeBadge) dom.modeBadge.textContent = 'Online 1v1 • ' + mp.roomCode;
     }
 
+    state.isGamePaused = false;
+    document.getElementById('pauseModal')?.classList.add('hidden');
+    document.getElementById('btnPauseGame')?.classList.remove('hidden');
+
     dom.startModal.classList.add('hidden');
     dom.passPlaySetupModal.classList.add('hidden');
     dom.waitingRoomModal.classList.add('hidden');
@@ -3824,6 +3830,10 @@
         'Connected to room ' + info.roomCode + ' — waiting for host to start...';
     }
 
+    state.isGamePaused = false;
+    document.getElementById('pauseModal')?.classList.add('hidden');
+    document.getElementById('btnPauseGame')?.classList.remove('hidden');
+
     dom.startModal.classList.add('hidden');
     dom.waitingRoomModal.classList.remove('hidden');
   }
@@ -3934,7 +3944,11 @@
     if (dom.btnResume) {
       dom.btnResume.addEventListener('click', function () {
         audio.playClick();
-        dom.startModal.classList.add('hidden');
+        state.isGamePaused = false;
+    document.getElementById('pauseModal')?.classList.add('hidden');
+    document.getElementById('btnPauseGame')?.classList.remove('hidden');
+
+    dom.startModal.classList.add('hidden');
       });
     }
 
@@ -4045,7 +4059,11 @@
         if (dom.pvpP2Name && !dom.pvpP2Name.value.trim()) {
           dom.pvpP2Name.value = 'Player 2';
         }
-        dom.startModal.classList.add('hidden');
+        state.isGamePaused = false;
+    document.getElementById('pauseModal')?.classList.add('hidden');
+    document.getElementById('btnPauseGame')?.classList.remove('hidden');
+
+    dom.startModal.classList.add('hidden');
         dom.passPlaySetupModal.classList.remove('hidden');
       });
     }
@@ -4174,6 +4192,80 @@
       }
       finishOnce();
     }
+
+    // Pause Modal Controls
+    function updatePauseSoundBtn() {
+      var btn = document.getElementById('btnPauseSound');
+      if (btn) btn.textContent = audio.sfxMuted && audio.bgmMuted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+    }
+
+    function pauseCarromGame() {
+      if (!state.matchActive || state.isGamePaused || state.gameOver || state.transitionAdBusy) return;
+      if (dom.startModal && !dom.startModal.classList.contains('hidden')) return;
+      state.isGamePaused = true;
+      updatePauseSoundBtn();
+      document.getElementById('pauseModal')?.classList.remove('hidden');
+    }
+
+    function resumeCarromGame() {
+      if (!state.isGamePaused) return;
+      state.isGamePaused = false;
+      document.getElementById('pauseModal')?.classList.add('hidden');
+    }
+
+    document.getElementById('btnPauseGame')?.addEventListener('click', function () {
+      audio.playClick();
+      pauseCarromGame();
+    });
+    document.getElementById('btnPauseResume')?.addEventListener('click', function () {
+      audio.playClick();
+      resumeCarromGame();
+    });
+    document.getElementById('btnPauseRestart')?.addEventListener('click', function () {
+      audio.playClick();
+      resumeCarromGame();
+      if (state.gameMode === 'tour') startMatch('tour', { tourLevel: state.tourLevel });
+      else if (state.gameMode === 'local') {
+        startMatch('local', {
+          p1Name: state.players[0].name,
+          p2Name: state.players[1].name,
+          p1Disc: state.players[0].discColor,
+          p2Disc: state.players[1].discColor,
+        });
+      } else if (state.gameMode === 'bot') startMatch('bot');
+    });
+    document.getElementById('btnPauseSound')?.addEventListener('click', function () {
+      var nextMute = !(audio.sfxMuted && audio.bgmMuted);
+      audio.sfxMuted = nextMute;
+      audio.bgmMuted = nextMute;
+      writeStorage('carrom_sfx_muted_v1', nextMute ? '1' : '0');
+      writeStorage('carrom_bgm_muted_v1', nextMute ? '1' : '0');
+      updateAudioButtons();
+      updatePauseSoundBtn();
+      if (!nextMute) audio.playClick();
+    });
+    document.getElementById('btnPauseLobby')?.addEventListener('click', function () {
+      audio.playClick();
+      var lobbyUrl = 'https://tapzone-arcade-lobby.vercel.app';
+      if (global.Telegram && global.Telegram.WebApp && typeof global.Telegram.WebApp.openLink === 'function') {
+        try {
+          global.Telegram.WebApp.openLink(lobbyUrl);
+          return;
+        } catch (_) {}
+      }
+      global.location.href = lobbyUrl;
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.matchActive) {
+        if (state.isGamePaused) resumeCarromGame();
+        else pauseCarromGame();
+      }
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && state.matchActive) {
+        pauseCarromGame();
+      }
+    });
 
     // Victory Actions (Play Again & Return to Launcher)
     if (dom.btnPlayAgain) {

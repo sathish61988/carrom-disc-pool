@@ -59,6 +59,10 @@
           <span id="sfxIcon">🔊</span>
         </button>
 
+        <button id="btnPauseGame" class="hud-pill-btn hidden" type="button" aria-label="Pause Game" title="Pause">
+          <span>⏸</span>
+        </button>
+
         <button id="btnMenu" class="hud-pill-btn" type="button" aria-label="Open Parlor Lobby" title="Menu">
           <span>☰</span>
         </button>
@@ -369,6 +373,20 @@
       <button id="btnCloseRules" class="pill-btn pill-btn-gold btn-full" type="button">
         Back to Parlor
       </button>
+    </div>
+  </div>
+
+  <!-- Pause Modal (#pauseModal) -->
+  <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+    <div class="glass-modal victory-card">
+      <span class="parlor-kicker">PARLOR STANDBY</span>
+      <h2 id="pauseTitle" class="modal-heading">GAME PAUSED</h2>
+      <div class="modal-actions-stack">
+        <button id="btnPauseResume" class="pill-btn pill-btn-gold btn-full" type="button">▶️ Resume</button>
+        <button id="btnPauseRestart" class="pill-btn pill-btn-emerald btn-full" type="button">🔄 Restart</button>
+        <button id="btnPauseSound" class="pill-btn pill-btn-glass btn-full" type="button">🔊 Sound: ON</button>
+        <button id="btnPauseLobby" class="pill-btn pill-btn-outline-brass btn-full" type="button">🏠 Back to Lobby</button>
+      </div>
     </div>
   </div>
 
