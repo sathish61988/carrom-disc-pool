@@ -958,8 +958,11 @@
     tgUser: { name: 'Player', firstName: '', avatarUrl: null, initials: 'CP' },
     selectedLobbyDisc: 'white',
     pvpDiscs: ['white', 'black'],
-    mode: null, // 'bot' | 'local' | 'online'
-    gameMode: null, // 'bot' | 'local' | 'online'
+    mode: null, // 'bot' | 'local' | 'online' | 'tour'
+    gameMode: null, // 'bot' | 'local' | 'online' | 'tour'
+    tourLevel: Math.max(1, parseInt(readStorage('carrom_pro_tour_level_v1') || '1', 10) || 1),
+    tourTimeLeft: 90,
+    tourLastWholeSec: 90,
     matchActive: false,
     gameOver: false,
     waitingForOpponent: false,
@@ -1078,6 +1081,8 @@
       startModal: document.getElementById('startModal'),
       lobbyDiscSwatches: document.getElementById('lobbyDiscSwatches'),
       btnQuickBot: document.getElementById('btnQuickBot'),
+      btnProTour: document.getElementById('btnProTour'),
+      proTourLevelBadge: document.getElementById('proTourLevelBadge'),
       btnCreateRoom: document.getElementById('btnCreateRoom'),
       inputRoomCode: document.getElementById('inputRoomCode'),
       btnJoinRoom: document.getElementById('btnJoinRoom'),
@@ -2625,8 +2630,12 @@
       };
     }
 
-    // Subtle human-like micro-precision variance
-    var jitter = (Math.random() - 0.5) * 0.022;
+    // Subtle human-like micro-precision variance (scales tighter in Pro Tour)
+    var jitterRange =
+      state.gameMode === 'tour'
+        ? Math.max(0.004, 0.036 - (state.tourLevel - 1) * 0.003)
+        : 0.022;
+    var jitter = (Math.random() - 0.5) * jitterRange;
     var cosJ = Math.cos(jitter);
     var sinJ = Math.sin(jitter);
     return {
@@ -3173,6 +3182,31 @@
     state.lastFrameTime = now;
     dt = Math.min(dt, 0.045);
 
+    if (
+      state.gameMode === 'tour' &&
+      state.matchActive &&
+      !state.gameOver &&
+      !audio.adPaused &&
+      (!dom.startModal || dom.startModal.classList.contains('hidden')) &&
+      (!dom.victoryModal || dom.victoryModal.classList.contains('hidden')) &&
+      (!dom.rulesModal || dom.rulesModal.classList.contains('hidden'))
+    ) {
+      state.tourTimeLeft = Math.max(0, state.tourTimeLeft - dt);
+      var tourSec = Math.ceil(state.tourTimeLeft);
+      if (tourSec !== state.tourLastWholeSec) {
+        state.tourLastWholeSec = tourSec;
+        if (dom.modeBadge) {
+          var tm = Math.floor(tourSec / 60);
+          var ts = tourSec % 60;
+          dom.modeBadge.textContent =
+            'Pro Tour Lv ' + state.tourLevel + ' • ⏱️ ' + String(tm).padStart(2, '0') + ':' + String(ts).padStart(2, '0');
+        }
+      }
+      if (state.tourTimeLeft <= 0) {
+        handleVictory(1);
+      }
+    }
+
     if (state.phase === 'shooting') {
       stepPhysics(dt);
     }
@@ -3556,12 +3590,54 @@
     state.waitingForOpponent = false;
     state.isRemoteTurn = false;
 
-    if (mode === 'bot' || mode === 'local') {
-      // Ensure zero lingering PeerJS state or online waiting flags in local/bot matches
+    if (mode === 'bot' || mode === 'local' || mode === 'tour') {
+      // Ensure zero lingering PeerJS state or online waiting flags in local/bot/tour matches
       mp.leave();
     }
 
-    if (mode === 'bot') {
+    if (mode === 'tour') {
+      var tourUserColor = state.selectedLobbyDisc === 'black' ? 'black' : 'white';
+      var tourBotColor = tourUserColor === 'white' ? 'black' : 'white';
+      state.tourLevel = Math.max(1, (options && options.tourLevel) || state.tourLevel || 1);
+      state.tourTimeLeft = Math.min(180, 90 + (state.tourLevel - 1) * 8);
+      state.tourLastWholeSec = Math.ceil(state.tourTimeLeft);
+      state.localSeatIndex = 0;
+      state.players = [
+        {
+          name: state.tgUser.name || 'Player',
+          discColor: tourUserColor,
+          isBot: false,
+          peerId: null,
+          laserTurns: 0,
+          duePenalty: 0,
+        },
+        {
+          name: 'Tour Master Lv ' + state.tourLevel,
+          discColor: tourBotColor,
+          isBot: true,
+          peerId: null,
+          laserTurns: 0,
+          duePenalty: 0,
+        },
+      ];
+      if (state.tourLevel >= 2) {
+        var shiftAngle = ((state.tourLevel * 37) % 360) * (Math.PI / 180);
+        for (var td = 0; td < state.discs.length; td++) {
+          var disc = state.discs[td];
+          if (disc.type === 'queen') continue;
+          var dx = disc.x - CENTER;
+          var dy = disc.y - CENTER;
+          disc.x = clamp(CENTER + dx * Math.cos(shiftAngle) - dy * Math.sin(shiftAngle), BOARD_PAD + 40, BOARD_SIZE - BOARD_PAD - 40);
+          disc.y = clamp(CENTER + dx * Math.sin(shiftAngle) + dy * Math.cos(shiftAngle), BOARD_PAD + 40, BOARD_SIZE - BOARD_PAD - 40);
+        }
+      }
+      if (dom.modeBadge) {
+        var tm0 = Math.floor(state.tourTimeLeft / 60);
+        var ts0 = Math.floor(state.tourTimeLeft % 60);
+        dom.modeBadge.textContent =
+          'Pro Tour Lv ' + state.tourLevel + ' • ⏱️ ' + String(tm0).padStart(2, '0') + ':' + String(ts0).padStart(2, '0');
+      }
+    } else if (mode === 'bot') {
       var userColor = state.selectedLobbyDisc === 'black' ? 'black' : 'white';
       var botColor = userColor === 'white' ? 'black' : 'white';
       state.localSeatIndex = 0;
@@ -3660,8 +3736,20 @@
 
     setTurnBanner('🏆 ' + winner.name + ' wins the board (+' + points + ' pts)!', 'queen');
 
+    if (state.gameMode === 'tour' && winnerIdx === 0) {
+      state.tourLevel += 1;
+      writeStorage('carrom_pro_tour_level_v1', String(state.tourLevel));
+      if (dom.proTourLevelBadge) {
+        dom.proTourLevelBadge.textContent = 'Level ' + state.tourLevel;
+      }
+    }
+
     if (dom.victoryTitle) {
-      dom.victoryTitle.textContent = winner.isBot ? winner.name + ' Wins!' : 'Championship Victory!';
+      dom.victoryTitle.textContent = winner.isBot
+        ? winner.name + ' Wins!'
+        : state.gameMode === 'tour'
+          ? 'Pro Tour Stage Cleared!'
+          : 'Championship Victory!';
     }
     if (dom.victoryDesc) {
       dom.victoryDesc.textContent =
@@ -3873,6 +3961,16 @@
       });
     }
 
+    if (dom.proTourLevelBadge) {
+      dom.proTourLevelBadge.textContent = 'Level ' + state.tourLevel;
+    }
+
+    if (dom.btnProTour) {
+      dom.btnProTour.addEventListener('click', function () {
+        startMatch('tour', { tourLevel: state.tourLevel });
+      });
+    }
+
     // Online 1v1 Room Create / Join / Waiting Room
     if (dom.btnCreateRoom) {
       dom.btnCreateRoom.addEventListener('click', function () {
@@ -4065,6 +4163,10 @@
             p1Disc: state.players[0].discColor,
             p2Disc: state.players[1].discColor,
           });
+          return;
+        }
+        if (state.gameMode === 'tour') {
+          startMatch('tour', { tourLevel: state.tourLevel });
           return;
         }
         startMatch('bot');
