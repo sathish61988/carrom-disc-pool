@@ -965,6 +965,7 @@
     tourLastWholeSec: 90,
     matchActive: false,
     isGamePaused: false,
+    hasMadeFirstMove: false,
     gameOver: false,
     waitingForOpponent: false,
     isRemoteTurn: false,
@@ -2706,6 +2707,7 @@
     };
 
     state.matchStats.shots += 1;
+    if (!state.hasMadeFirstMove) state.hasMadeFirstMove = true;
     state.phase = 'shooting';
     state.aim.active = false;
     syncSliderFromStriker();
@@ -3186,6 +3188,7 @@
     if (
       state.gameMode === 'tour' &&
       state.matchActive &&
+      state.hasMadeFirstMove &&
       !state.isGamePaused &&
       !state.gameOver &&
       !audio.adPaused &&
@@ -3711,6 +3714,7 @@
     }
 
     state.isGamePaused = false;
+    state.hasMadeFirstMove = false;
     document.getElementById('pauseModal')?.classList.add('hidden');
     document.getElementById('btnPauseGame')?.classList.remove('hidden');
 
@@ -3831,6 +3835,7 @@
     }
 
     state.isGamePaused = false;
+    state.hasMadeFirstMove = false;
     document.getElementById('pauseModal')?.classList.add('hidden');
     document.getElementById('btnPauseGame')?.classList.remove('hidden');
 
@@ -3945,6 +3950,7 @@
       dom.btnResume.addEventListener('click', function () {
         audio.playClick();
         state.isGamePaused = false;
+    state.hasMadeFirstMove = false;
     document.getElementById('pauseModal')?.classList.add('hidden');
     document.getElementById('btnPauseGame')?.classList.remove('hidden');
 
@@ -4060,6 +4066,7 @@
           dom.pvpP2Name.value = 'Player 2';
         }
         state.isGamePaused = false;
+    state.hasMadeFirstMove = false;
     document.getElementById('pauseModal')?.classList.add('hidden');
     document.getElementById('btnPauseGame')?.classList.remove('hidden');
 
