@@ -4143,33 +4143,73 @@
       });
     }
 
+    function showLevelTransitionAd(onComplete) {
+      if (state.transitionAdBusy) return;
+      state.transitionAdBusy = true;
+      state.matchActive = false;
+      audio.adPaused = true;
+
+      var finished = false;
+      var fallbackTimer = null;
+      function finishOnce() {
+        if (finished) return;
+        finished = true;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        state.transitionAdBusy = false;
+        audio.adPaused = false;
+        onComplete();
+      }
+
+      fallbackTimer = setTimeout(finishOnce, 5000);
+      if (typeof global.show_12401858 === 'function') {
+        try {
+          Promise.resolve(global.show_12401858())
+            .then(finishOnce)
+            .catch(finishOnce);
+          return;
+        } catch (_) {
+          finishOnce();
+          return;
+        }
+      }
+      finishOnce();
+    }
+
     // Victory Actions (Play Again & Return to Launcher)
     if (dom.btnPlayAgain) {
       dom.btnPlayAgain.addEventListener('click', function () {
         audio.playClick();
         if (state.mode === 'online') {
           if (mp.isHost) {
-            mp.send({ type: 'rematch' });
-            startMatch('online', { players: mp.lobbyPlayers });
+            showLevelTransitionAd(function () {
+              mp.send({ type: 'rematch' });
+              startMatch('online', { players: mp.lobbyPlayers });
+            });
           } else {
             showToast('Waiting for host to start rematch...');
           }
           return;
         }
         if (state.gameMode === 'local') {
-          startMatch('local', {
-            p1Name: state.players[0].name,
-            p2Name: state.players[1].name,
-            p1Disc: state.players[0].discColor,
-            p2Disc: state.players[1].discColor,
+          showLevelTransitionAd(function () {
+            startMatch('local', {
+              p1Name: state.players[0].name,
+              p2Name: state.players[1].name,
+              p1Disc: state.players[0].discColor,
+              p2Disc: state.players[1].discColor,
+            });
           });
           return;
         }
         if (state.gameMode === 'tour') {
-          startMatch('tour', { tourLevel: state.tourLevel });
+          showLevelTransitionAd(function () {
+            startMatch('tour', { tourLevel: state.tourLevel });
+          });
           return;
         }
-        startMatch('bot');
+        showLevelTransitionAd(function () {
+          startMatch('bot');
+        });
       });
     }
 
