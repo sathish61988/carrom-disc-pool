@@ -676,8 +676,8 @@
   /* ---------------- Monetag Rewarded Ad Wrapper ---------------- */
 
   function showRewardedAd(audio, onToast) {
-    var sdkFn = typeof global.show_12401858 === 'function' ? global.show_12401858 : null;
-    if (!sdkFn) {
+    const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
+    if (!adController) {
       if (onToast) onToast('Ad unavailable — Long Aim Laser activated!');
       return new Promise(function (resolve) {
         setTimeout(function () {
@@ -689,7 +689,7 @@
     if (audio) audio.pauseForAd();
 
     try {
-      var adPromise = Promise.resolve(sdkFn());
+      var adPromise = adController.show();
       var timeoutPromise = new Promise(function (_, reject) {
         setTimeout(function () {
           reject(new Error('ad_timeout'));
@@ -4186,9 +4186,10 @@
       }
 
       fallbackTimer = setTimeout(finishOnce, 5000);
-      if (typeof global.show_12401858 === 'function') {
+      const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
+      if (adController) {
         try {
-          Promise.resolve(global.show_12401858())
+          adController.show()
             .then(finishOnce)
             .catch(finishOnce);
           return;
