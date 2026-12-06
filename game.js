@@ -673,43 +673,63 @@
     });
   };
 
-  /* ---------------- Monetag Rewarded Ad Wrapper ---------------- */
+  /* ---------------- AdsGram Rewarded Ad Wrapper ---------------- */
+  var ADSGRAM_BLOCK_ID = '63871';
 
-  function showRewardedAd(audio, onToast) {
-    const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
-    if (!adController) {
-      if (onToast) onToast('Ad unavailable — Long Aim Laser activated!');
-      return new Promise(function (resolve) {
-        setTimeout(function () {
-          resolve({ watched: true, fallback: true });
-        }, 350);
-      });
+  function getAdsgramBlockId() {
+    try {
+      var qBlock = new URLSearchParams(window.location.search).get('blockId');
+      if (qBlock && qBlock.trim()) return String(qBlock.trim());
+    } catch (_) {}
+    return String(ADSGRAM_BLOCK_ID);
+  }
+
+  function showRewardedAd(onReward, onError, audio, onToast) {
+    var initData = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
+    if (!initData || typeof initData !== 'string' || !initData.trim()) {
+      if (onToast) onToast('Ads are only available inside Telegram.');
+      if (typeof onError === 'function') onError(new Error('missing_init_data'));
+      return Promise.resolve(false);
+    }
+    if (!window.Adsgram || typeof window.Adsgram.init !== 'function') {
+      if (onToast) onToast('Ads are currently unavailable. Try again in a moment.');
+      if (typeof onError === 'function') onError(new Error('adsgram_unavailable'));
+      return Promise.resolve(false);
     }
 
     if (audio) audio.pauseForAd();
 
     try {
-      var adPromise = adController.show();
-      var timeoutPromise = new Promise(function (_, reject) {
-        setTimeout(function () {
-          reject(new Error('ad_timeout'));
-        }, 15000);
-      });
-
-      return Promise.race([adPromise, timeoutPromise])
-        .then(function () {
+      var adController = window.Adsgram.init({ blockId: getAdsgramBlockId() });
+      if (!adController || typeof adController.show !== 'function') {
+        throw new Error('adsgram_controller_invalid');
+      }
+      return Promise.resolve(adController.show())
+        .then(function (result) {
           if (audio) audio.resumeAfterAd();
-          return { watched: true, fallback: false };
+          if (result && result.done === false) {
+            if (typeof onError === 'function') onError(new Error('ad_skipped'));
+            return false;
+          }
+          if (typeof onReward === 'function') onReward(result);
+          return true;
         })
-        .catch(function () {
+        .catch(function (err) {
+          console.error(err);
           if (audio) audio.resumeAfterAd();
-          if (onToast) onToast('Ad unavailable — Long Aim Laser activated!');
-          return { watched: true, fallback: true };
+          var msg = err && err.description
+            ? '⏳ ' + err.description
+            : 'Ads are currently unavailable. Try again in a moment.';
+          if (onToast) onToast(msg);
+          if (typeof onError === 'function') onError(err);
+          return false;
         });
     } catch (e) {
+      console.error(e);
       if (audio) audio.resumeAfterAd();
-      if (onToast) onToast('Ad unavailable — Long Aim Laser activated!');
-      return Promise.resolve({ watched: true, fallback: true });
+      if (onToast) onToast('Ads are currently unavailable. Try again in a moment.');
+      if (typeof onError === 'function') onError(e);
+      return Promise.resolve(false);
     }
   }
 
@@ -4137,9 +4157,9 @@
       });
     }
 
-    // Long Aim Laser (Monetag Rewarded Ad)
+    // Long Aim Laser (AdsGram Rewarded Ad)
     if (dom.btnLaserAd) {
-      dom.btnLaserAd.addEventListener('click', async function () {
+      dom.btnLaserAd.addEventListener('click', function () {
         if (!state.matchActive || state.gameOver) {
           showToast('Start a match to activate Long Aim Laser!');
           return;
@@ -4157,14 +4177,21 @@
 
         audio.playClick();
         dom.btnLaserAd.disabled = true;
-        await showRewardedAd(audio, showToast);
-        dom.btnLaserAd.disabled = false;
-
-        player.laserTurns = 3;
-        updateLaserButtonUI();
-        audio.playQueenCover();
-        triggerHaptic('pocket');
-        showToast('🎯 Long Aim Laser active for 3 turns!');
+        showRewardedAd(
+          function () {
+            dom.btnLaserAd.disabled = false;
+            player.laserTurns = 3;
+            updateLaserButtonUI();
+            audio.playQueenCover();
+            triggerHaptic('pocket');
+            showToast('🎯 Long Aim Laser active for 3 turns!');
+          },
+          function () {
+            dom.btnLaserAd.disabled = false;
+          },
+          audio,
+          showToast
+        );
       });
     }
 
@@ -4185,19 +4212,22 @@
         onComplete();
       }
 
+      var initData = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
+      if (!initData || typeof initData !== 'string' || !initData.trim() || !window.Adsgram || typeof window.Adsgram.init !== 'function') {
+        finishOnce();
+        return;
+      }
+
       fallbackTimer = setTimeout(finishOnce, 5000);
-      const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
-      if (adController) {
-        try {
+      try {
+        var adController = window.Adsgram.init({ blockId: getAdsgramBlockId() });
+        if (adController && typeof adController.show === 'function') {
           adController.show()
             .then(finishOnce)
             .catch(finishOnce);
           return;
-        } catch (_) {
-          finishOnce();
-          return;
         }
-      }
+      } catch (_) {}
       finishOnce();
     }
 
