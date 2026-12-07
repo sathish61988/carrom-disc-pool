@@ -674,7 +674,7 @@
   };
 
   /* ---------------- AdsGram Rewarded Ad Wrapper ---------------- */
-  var ADSGRAM_BLOCK_ID = '63871';
+  var ADSGRAM_BLOCK_ID = '64076';
 
   function getAdsgramBlockId() {
     try {
