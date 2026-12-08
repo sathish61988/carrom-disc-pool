@@ -7,6 +7,59 @@
   var ROOM_PREFIX = 'tapzone-carrom-';
   var ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   var TG_APP_URL = 'https://t.me/TapZoneArcadeBot/carrom';
+  var WINNERS_RTDB_URL = 'https://tapzone-arcade-default-rtdb.asia-southeast1.firebasedatabase.app/winners.json';
+  var _reportedWinKeys = {};
+  function getPlayerDisplayName() {
+    try {
+      var q = new URLSearchParams(global.location.search).get('uname');
+      if (q && q.trim()) {
+        var clean = q.trim().slice(0, 24);
+        try { localStorage.setItem('tz_verified_name', clean); } catch (_) {}
+        return clean;
+      }
+    } catch (_) {}
+    try {
+      var tgFirst = global.Telegram && global.Telegram.WebApp && global.Telegram.WebApp.initDataUnsafe && global.Telegram.WebApp.initDataUnsafe.user && global.Telegram.WebApp.initDataUnsafe.user.first_name;
+      if (tgFirst && String(tgFirst).trim()) return String(tgFirst).trim().slice(0, 24);
+    } catch (_) {}
+    try {
+      var lsName = localStorage.getItem('tz_verified_name');
+      if (lsName && lsName.trim() && lsName.trim() !== 'Explorer') return lsName.trim().slice(0, 24);
+    } catch (_) {}
+    return 'Player';
+  }
+  function getPlayerUid() {
+    try {
+      var tgId = global.Telegram && global.Telegram.WebApp && global.Telegram.WebApp.initDataUnsafe && global.Telegram.WebApp.initDataUnsafe.user && global.Telegram.WebApp.initDataUnsafe.user.id;
+      if (tgId) return String(tgId);
+      var q = new URLSearchParams(global.location.search).get('uid');
+      if (q && q.trim()) return q.trim();
+      var ls = localStorage.getItem('tz_verified_uid');
+      if (ls && ls.trim()) return ls.trim();
+    } catch (_) {}
+    return '';
+  }
+  function reportLiveWinner(gameTitle, rewardText, eventKey) {
+    try {
+      if (!rewardText) return;
+      if (eventKey) {
+        if (_reportedWinKeys[eventKey]) return;
+        _reportedWinKeys[eventKey] = true;
+      }
+      fetch(WINNERS_RTDB_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: getPlayerDisplayName(),
+          game: gameTitle,
+          reward: String(rewardText).trim(),
+          uid: getPlayerUid(),
+          ts: Date.now()
+        }),
+        keepalive: true
+      }).catch(function () {});
+    } catch (_) {}
+  }
 
   var BOARD_SIZE = 800;
   var WALL_MIN = 60;
@@ -3744,6 +3797,7 @@
   }
 
   function handleVictory(winnerIdx) {
+    if (state.gameOver) return;
     state.gameOver = true;
     state.phase = 'gameover';
     updateScoreHUD();
@@ -3754,6 +3808,13 @@
     var oppRemaining = countRemaining(loser.discColor);
     var queenBonus = state.queenOwner === winnerIdx ? 3 : 0;
     var points = oppRemaining + queenBonus;
+
+    var localWon = state.gameMode === 'online'
+      ? (typeof mp !== 'undefined' && typeof mp.myPlayerIndex === 'number' ? winnerIdx === mp.myPlayerIndex : winnerIdx === 0)
+      : Boolean(winner && !winner.isBot && winnerIdx === 0);
+    if (localWon) {
+      reportLiveWinner('Carrom Disc Pool', 'Match Win (+' + points + ' pts)', 'carrom_' + state.matchStats.shots + '_' + Date.now());
+    }
 
     audio.playVictory();
     triggerHaptic('win');
